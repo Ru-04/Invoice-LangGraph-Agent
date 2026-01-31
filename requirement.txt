@@ -1,0 +1,10 @@
+langchain
+langgraph
+openai
+pydantic
+pdfplumber
+pytesseract
+pillow
+opencv-python
+rapidfuzz
+python-dateutil
