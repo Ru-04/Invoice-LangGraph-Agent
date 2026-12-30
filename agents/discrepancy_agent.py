@@ -1,5 +1,6 @@
 import logging
 from utils.discrepancy_utils import price_diff, quantity_diff
+from utils.matching_utils import normalize_po
 
 logger = logging.getLogger("AGENT.Discrepancy")
 
@@ -18,13 +19,14 @@ def discrepancy_agent(state: dict) -> dict:
     logger.info("[AGENT:Discrepancy] Starting discrepancy analysis")
 
     # ---------- PO MISSING OR INVALID ----------
-    if not po_match:
-        reason = (
-            "PO reference missing"
-            if not po_reference
-            else "PO reference invalid or not found"
-        )
+    # A PO found by supplier/total similarity does not replace a valid PO reference
+    reason = None
+    if not po_reference:
+        reason = "PO reference missing"
+    elif not po_match or normalize_po(po_reference) != normalize_po(po_match["po_number"]):
+        reason = "PO reference invalid or not found"
 
+    if reason:
         logger.warning(f"[AGENT:Discrepancy] {reason}")
 
         discrepancies.append({
@@ -33,19 +35,11 @@ def discrepancy_agent(state: dict) -> dict:
             "recommended_action": "HUMAN_REVIEW",
             "description": reason
         })
-
-        state["discrepancies"] = discrepancies
-        state["agent_reasoning"].append(
-            f"Discrepancy analysis stopped: {reason}"
-        )
-
-        logger.info(
-            f"[AGENT:Discrepancy] Analysis completed | total_discrepancies={len(discrepancies)}"
-        )
-        return state
+        state["agent_reasoning"].append(reason)
 
     # ---------- LINE ITEM COMPARISON ----------
-    po_items = po_match.get("line_items", [])
+    # Still compare against a likely PO, so the reviewer sees price and quantity issues
+    po_items = po_match.get("line_items", []) if po_match else []
 
     for item in line_items:
         item_name = item.get("description", "UNKNOWN_ITEM")

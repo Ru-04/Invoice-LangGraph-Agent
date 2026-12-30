@@ -12,8 +12,10 @@ def decision_agent(state: dict) -> dict:
     discrepancies = state.get("discrepancies", [])
 
     # ---------- POLICY OVERRIDE: MISSING PO ----------
+    # An escalation outranks this rule and is handled below
+    escalate = any(d.get("recommended_action") == "ESCALATE_TO_HUMAN" for d in discrepancies)
     for d in discrepancies:
-        if d.get("type") == "missing_po":
+        if d.get("type") == "missing_po" and not escalate:
             decision = "HUMAN_REVIEW"
 
             logger.info(

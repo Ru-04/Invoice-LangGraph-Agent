@@ -32,26 +32,44 @@ def extract_po(text: str) -> str | None:
 
 
 def extract_total(text: str) -> float | None:
-    match = re.search(r"(Total Due|Amount Due|Total)\s*[:£]?\s*([\d,]+\.\d{2})", text, re.IGNORECASE)
-    if match:
-        return float(match.group(2).replace(",", ""))
+    amount = r"\s*:?\s*£?\s*([\d,]+\.\d{2})"
+    # A bare "Total" must start its line, so "Subtotal" and "Net Total" are skipped
+    for label in (r"\b(?:Total Due|Amount Due)", r"^\s*(?:Grand )?Total"):
+        match = re.search(label + amount, text, re.IGNORECASE | re.MULTILINE)
+        if match:
+            return float(match.group(1).replace(",", ""))
     return None
 
 
-def extract_line_items(text: str) -> list:
-  
-    items = []
-    lines = text.splitlines()
+LINE_ITEM_PATTERN = re.compile(
+    r"^(?P<description>.+?)\s+"
+    r"(?P<quantity>\d+(?:\.\d+)?\s*(?:kg|L))\s+"
+    r"£?\s*(?P<unit_price>[\d,]+\.\d{2})\s+"
+    r"£?\s*(?P<total>[\d,]+\.\d{2})$",
+    re.IGNORECASE,
+)
 
-    for line in lines:
-        if re.search(r"\d+\s*kg", line.lower()) and "£" in line:
-            parts = re.split(r"\s{2,}", line)
-            if len(parts) >= 4:
-                items.append({
-                    "description": parts[0].strip(),
-                    "quantity": parts[-3].strip(),
-                    "unit_price": parts[-2].replace("£", "").strip(),
-                    "total": parts[-1].replace("£", "").strip()
-                })
+# Item codes such as API-001, GPS-A101 or EC-M-440
+ITEM_CODE_PATTERN = re.compile(r"\b[A-Z]{2,4}(?:-[A-Z])?-[A-Z]?\d{2,4}\b")
+
+
+def extract_line_items(text: str) -> list:
+    """
+    Extracts line items from rows shaped like
+    '<description> <quantity> <unit> <unit price> <line total>'.
+    The item code may come before or after the description.
+    """
+    items = []
+
+    for line in text.splitlines():
+        match = LINE_ITEM_PATTERN.match(line.strip())
+        if not match:
+            continue
+
+        item = match.groupdict()
+        item["description"] = ITEM_CODE_PATTERN.sub("", item["description"]).strip()
+        item["unit_price"] = item["unit_price"].replace(",", "")
+        item["total"] = item["total"].replace(",", "")
+        items.append(item)
 
     return items

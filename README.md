@@ -1,261 +1,134 @@
- Invoice Reconciliation Agent (Multi-Agent System)
+# Invoice Reconciliation Agent (Multi-Agent System)
 
-A production-oriented, confidence-aware invoice reconciliation system built using a modular multi-agent architecture.
-The system automatically processes invoices, matches them with purchase orders (POs), detects discrepancies, and makes a final approval decision based on risk and confidence signals.
+A prototype that checks supplier invoices (PDF) against purchase orders (POs), detects discrepancies and decides whether an invoice can be approved or needs a person to look at it. It is a LangGraph pipeline of rule-based agents and does not call an AI model.
 
- Key Objectives
+## Achievements
 
-Automate invoice vs purchase order reconciliation
+- Accomplished automated PO matching, as measured by the correct PO found for all 4 digital sample invoices, by combining PO number lookup with a supplier-name fallback.
+- Accomplished line-item price checking, as measured by all 15 line items read from the 4 digital sample invoices and the 10% overcharge on Invoice 4 being flagged, by parsing each item row and comparing it with the matched PO.
+- Accomplished an end-to-end reconciliation workflow, as measured by 5 single-purpose stages that record their reasoning, by building a LangGraph pipeline with shared state.
 
-Handle digital and scanned invoices
+## Key Objectives
 
-Avoid unsafe auto-approvals
+- Automate invoice vs purchase order reconciliation
+- Handle digital and scanned invoices
+- Avoid unsafe auto-approvals
+- Escalate uncertain cases to human review
+- Demonstrate agent orchestration and decision logic
 
-Escalate uncertain cases to human review
+## Getting Started
 
-Demonstrate real-world agent orchestration and decision logic
+Requirements:
 
- High-Level Architecture
+- Python 3.10 or later
+- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), needed for scanned invoices. The code expects it at `C:\Program Files\Tesseract-OCR\tesseract.exe`; change the path in `utils/ocr_utils.py` if yours differs.
 
-The system is implemented as a LangGraph-based agent pipeline, where each agent has a single responsibility and communicates via shared state.
+Install and run from the project root (Windows PowerShell):
 
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirement.txt
+.\.venv\Scripts\python.exe main.py
+```
+
+`main.py` processes one invoice and writes the full result to `output.json`. To process a different invoice, change `invoice_path` in `main.py`.
+
+## Architecture
+
+Each agent has a single responsibility and communicates through shared state.
+
+```
 Document Intelligence
         ↓
-    Extraction Agent
+    Extraction
         ↓
-    Matching Agent
+     Matching
         ↓
- Discrepancy Agent
+   Discrepancy
         ↓
-   Decision Agent
+     Decision
+```
 
+## Project Structure
 
-Each agent:
-
-Reads from shared state
-
-Adds structured output
-
-Contributes a confidence score
-
-Logs its reasoning
-
- Project Structure
-invoice-reconciliation-agent/
-│
+```
 ├── agents/
-│   ├── document_intelligence.py
+│   ├── doc_intelligence.py
 │   ├── extraction_agent.py
 │   ├── matching_agent.py
 │   ├── discrepancy_agent.py
-│   ├── decision_agent.py
-│
+│   └── decision_agent.py
 ├── utils/
 │   ├── ocr_utils.py
-│   ├── text_normalizer.py
+│   ├── extraction_utils.py
+│   ├── matching_utils.py
+│   ├── discrepancy_utils.py
 │   ├── confidence.py
-│
+│   ├── logging_config.py
+│   └── text_normalizer.py
 ├── data/
-│   ├── invoices/
-│   │   ├── Invoice_1_Baseline.pdf
-│   │   ├── Invoice_2_Scanned.pdf
-│   │   ├── Invoice_3_Different_Format.pdf
-│   │   ├── Invoice_4_Price_Trap.pdf
-│   │   └── Invoice_5_Missing_PO.pdf
-│   └── purchase_orders.json
-│
+│   ├── invoices/             # 5 sample invoices
+│   └── purchase_orders.json  # 20 sample purchase orders
 ├── graph/
 │   └── workflow.py
-│
 ├── main.py
-├── requirements.txt
-├── README.md
+├── output.json
+├── requirement.txt
+└── README.md
+```
 
- Agent Responsibilities
-1️ Document Intelligence Agent
+## Agent Responsibilities
 
-Purpose:
-Detects whether the invoice is digital or scanned and extracts raw text accordingly.
+### 1. Document Intelligence
 
-Key Logic:
+Detects whether the invoice is digital or scanned and extracts the raw text.
 
-Uses pdfplumber for digital PDFs
+- Uses pdfplumber for digital PDFs (confidence 0.95)
+- Uses pytesseract OCR for scanned invoices (confidence 0.75)
+- Sets confidence to 0.0 if the document cannot be processed
 
-Uses pytesseract OCR for scanned invoices
+### 2. Extraction
 
-Assigns higher confidence to digital documents
+Extracts invoice number, supplier, PO reference, line items and total amount. Missing fields do not stop the pipeline.
 
-Why this matters:
-OCR introduces uncertainty → confidence must reflect that risk.
+Line items are read from rows ending in quantity, unit (kg or L), unit price and line total.
 
-2️ Extraction Agent
+### 3. Matching
 
-Purpose:
-Extracts structured fields from raw text:
+- Exact PO number match (confidence 0.95)
+- Otherwise, a fuzzy match on supplier name (60%) and total amount (40%) (confidence 0.78)
+- No match (confidence 0.30)
 
-Invoice number
+Supplier names are normalized by removing legal suffixes, punctuation and case differences.
 
-Supplier
+### 4. Discrepancy
 
-PO reference
+- PO number missing, unknown or not found: human review, even if a likely PO is found by supplier and total
+- Unit price differs from the PO by more than 5%: human review
+- Unit price differs from the PO by more than 15%: escalate
+- Quantity differs from the PO: human review
 
-Line items
+### 5. Decision
 
-Total amount
+Returns `AUTO_APPROVE`, `HUMAN_REVIEW` or `ESCALATE_TO_HUMAN`. An invoice is auto-approved only if there are no discrepancies and the overall confidence is at least 0.85.
 
-Design Choice:
-Missing fields are allowed but reduce confidence rather than crashing the pipeline.
+Overall confidence is the average of the document, extraction and matching scores.
 
-3️ Matching Agent
+## Sample Invoice Results
 
-Purpose:
-Match invoice with purchase order.
+| Invoice | Result | Confidence | Why |
+|---|---|---|---|
+| 1. Baseline | `AUTO_APPROVE` | 0.90 | Exact PO match, no discrepancies |
+| 2. Scanned | `HUMAN_REVIEW` | 0.37 | Tested without Tesseract installed, so the text could not be read. OCR results are not verified. |
+| 3. Different format | `AUTO_APPROVE` | 0.90 | Exact PO match, no discrepancies |
+| 4. Price trap | `HUMAN_REVIEW` | 0.90 | Ibuprofen billed at £88.00 against £80.00 on the PO (10% over) |
+| 5. Missing PO | `HUMAN_REVIEW` | 0.84 | No PO number on the invoice, which always blocks auto-approval. PO-2024-005 is suggested by supplier and total. |
 
-Matching Strategy:
+## Known Limitations
 
-Exact PO match (highest trust)
-
-Fuzzy match fallback using:
-
-Normalized supplier similarity
-
-Total amount similarity
-
-Supplier normalization removes:
-
-Legal suffixes (Ltd, Company, etc.)
-
-Punctuation
-
-Case differences
-
-This avoids false mismatches due to formatting differences.
-
-4️ Discrepancy Agent
-
-Purpose:
-Detects reconciliation issues.
-
-Current Checks:
-
-Missing or invalid PO → mandatory human review
-
-Line-item price mismatch
-
-Quantity mismatch
-
-Important Policy Rule:
-
-Missing PO reference always blocks auto-approval.
-
-5 Decision Agent
-
-Purpose:
-Make the final decision using:
-
-Aggregated confidence score
-
-Discrepancy severity
-
-Policy overrides
-
-Possible outcomes:
-
-AUTO_APPROVE
-
-HUMAN_REVIEW
-
-ESCALATE_TO_HUMAN
-
-This agent ensures risk-aware automation, not blind approval.
-
- Confidence Aggregation
-
-Each agent contributes a confidence score.
-
-Final confidence is computed as:
-
-average(confidence_scores)
-
-
-This ensures:
-
-OCR invoices are penalized appropriately
-
-Missing extracted fields reduce trust
-
-Clean digital invoices can auto-approve
- Invoice Test Results & Justification
- Invoice 1 – Baseline (Digital)
-
-Result: AUTO_APPROVE
-Reason:
-
-Clean digital document
-
-Exact PO match
-
-No discrepancies
-
-High confidence (0.90)
-
- Correct and expected behavior.
-
- Invoice 2 – Scanned
-
-Result: HUMAN_REVIEW
-Reason:
-
-OCR reduces document confidence
-
-Supplier & total not extracted
-
-Even with PO match, confidence < threshold
-
- Correct — system avoids unsafe automation.
-
- Invoice 3 – Different Format
-
-Result: AUTO_APPROVE
-Reason:
-
-Robust extraction despite format variation
-
-Exact PO match
-
-High confidence
-
- Demonstrates format resilience.
-
- Invoice 4 – Price Trap
-
-Result: AUTO_APPROVE
-Reason:
-
-PO present and valid
-
-No configured price variance rule triggered
-
-ℹ Design Note:
-Line-item price validation can be added as an extension.
-Current logic prioritizes PO validity and document trust.
-
- Invoice 5 – Missing PO
-
-Result: HUMAN_REVIEW
-Reason:
-
-PO not found
-
-Policy override blocks auto-approval
-
-Low confidence
-
- Correct escalation for financial risk.
-
-
-
-Conclusion
-
-This project demonstrates a realistic, production-grade invoice reconciliation system that balances automation with risk control.
-It avoids common pitfalls such as blind auto-approval and provides clear reasoning for every decision.
+- The invoice total is used only for fuzzy matching; it is not checked against the PO total.
+- Invoice number and supplier are not extracted correctly from every layout.
+- The extraction confidence is fixed at 0.8, whether or not fields are missing.
+- Line items with no matching description on the PO are skipped without a warning.
+- `graph/workflow.py` is unused and fails on import; `main.py` builds the graph that runs.
+- There are no automated tests.

@@ -1,14 +1,79 @@
 {
-  "invoice_path": "data/invoices/Invoice_5_Missing_POA.pdf",
-  "raw_text": "",
+  "invoice_path": "data/invoices/Invoice_5_Missing_PO.pdf",
+  "raw_text": "EuroChem Trading Ltd\nINVOICE\nManchester Business Park, M90 5EH\nTel: +44 161 789 4560 | VAT: GB345678901\nInvoice Number: EC-7721\nCustomer: Invoice Date: 28 Jan 2024\nNIYAMRAI Limited Customer Ref: N/A\nHayes Business Centre Payment Terms: Net 30 Days\nUxbridge, UB4 0NE, UK\n** Re: Your order from last week - Bhav confirmed by phone **\nProduct Product Code Qty Unit \u00a3 Total \u00a3\nMannitol Granular USP EC-M-440 120 kg \u00a314.50 \u00a31,740.00\nTalc Pharma Grade EC-T-892 60 kg \u00a38.80 \u00a3528.00\nColloidal Silicon Dioxide EC-S-225 25 kg \u00a335.00 \u00a3875.00\nHypromellose 2910 EC-H-667 80 kg \u00a318.75 \u00a31,500.00\nNet Total: \u00a34,643.00\nVAT @ 20%: \u00a3928.60\nAmount Due: \u00a35,571.60\nPayment by BACS: Sort Code 30-96-26, Account 45678901\nFor international payments: IBAN GB71LOYD30962645678901, BIC LOYDGB21062\nPlease contact accounts@eurochem-trading.co.uk if you require a PO number to be added.\nAll goods supplied in accordance with our standard terms and conditions.\n",
   "extracted_data": {
-    "invoice_number": null,
-    "supplier": null,
-    "line_items": [],
-    "total": null,
+    "invoice_number": "EC-7721",
+    "supplier": "EuroChem Trading Ltd",
+    "line_items": [
+      {
+        "description": "Mannitol Granular USP",
+        "quantity": "120 kg",
+        "unit_price": "14.50",
+        "total": "1740.00"
+      },
+      {
+        "description": "Talc Pharma Grade",
+        "quantity": "60 kg",
+        "unit_price": "8.80",
+        "total": "528.00"
+      },
+      {
+        "description": "Colloidal Silicon Dioxide",
+        "quantity": "25 kg",
+        "unit_price": "35.00",
+        "total": "875.00"
+      },
+      {
+        "description": "Hypromellose 2910",
+        "quantity": "80 kg",
+        "unit_price": "18.75",
+        "total": "1500.00"
+      }
+    ],
+    "total": 5571.6,
     "po_reference": null
   },
-  "po_match": null,
+  "po_match": {
+    "po_number": "PO-2024-005",
+    "supplier": "EuroChem Trading Ltd",
+    "date": "2024-01-22",
+    "total": 5571.6,
+    "currency": "GBP",
+    "line_items": [
+      {
+        "item_id": "EC-M-440",
+        "description": "Mannitol Granular USP",
+        "quantity": 120,
+        "unit": "kg",
+        "unit_price": 14.5,
+        "line_total": 1740.0
+      },
+      {
+        "item_id": "EC-T-892",
+        "description": "Talc Pharma Grade",
+        "quantity": 60,
+        "unit": "kg",
+        "unit_price": 8.8,
+        "line_total": 528.0
+      },
+      {
+        "item_id": "EC-S-225",
+        "description": "Colloidal Silicon Dioxide",
+        "quantity": 25,
+        "unit": "kg",
+        "unit_price": 35.0,
+        "line_total": 875.0
+      },
+      {
+        "item_id": "EC-H-667",
+        "description": "Hypromellose 2910",
+        "quantity": 80,
+        "unit": "kg",
+        "unit_price": 18.75,
+        "line_total": 1500.0
+      }
+    ]
+  },
   "discrepancies": [
     {
       "type": "missing_po",
@@ -19,18 +84,19 @@
   ],
   "final_decision": "HUMAN_REVIEW",
   "confidence_scores": {
-    "document": 0.0,
+    "document": 0.95,
     "extraction": 0.8,
-    "matching": 0.3
+    "matching": 0.78
   },
   "agent_reasoning": [
-    "Document intelligence failed due to processing error",
+    "Document classified as digital with confidence 0.95",
     "Structured fields extracted with moderate confidence.",
     "Extracted PO reference (raw): None",
     "Normalized PO reference: None",
-    "PO matched using no_match with confidence 0.3",
-    "Discrepancy analysis stopped: PO reference missing",
+    "PO matched using fuzzy_match with confidence 0.78",
+    "PO reference missing",
+    "Discrepancy analysis completed: 1 issue(s) detected",
     "Invoice missing PO reference \u2014 auto-approval blocked per policy"
   ],
-  "overall_confidence": 0.37
+  "overall_confidence": 0.84
 }

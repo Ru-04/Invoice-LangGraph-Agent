@@ -32,7 +32,7 @@ if __name__ == "__main__":
     app = build_graph()
 
     state = {
-        "invoice_path": "data/invoices/Invoice_5_Missing_POA.pdf",
+        "invoice_path": "data/invoices/Invoice_5_Missing_PO.pdf",
         "raw_text": None,
         "extracted_data": {},
         "po_match": None,
