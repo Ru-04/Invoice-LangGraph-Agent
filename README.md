@@ -1,134 +1,105 @@
-# Invoice Reconciliation Agent (Multi-Agent System)
+# Invoice Reconciliation Agent
 
-A prototype that checks supplier invoices (PDF) against purchase orders (POs), detects discrepancies and decides whether an invoice can be approved or needs a person to look at it. It is a LangGraph pipeline of rule-based agents and does not call an AI model.
+## Overview
 
-## Achievements
+Checks supplier invoices (PDF) against purchase orders and decides whether each one can be approved or needs a person to look at it. It is a LangGraph pipeline of five rule-based steps; it does not call a language model. The design leans towards caution: anything uncertain goes to human review.
 
-- Accomplished automated PO matching, as measured by the correct PO found for all 4 digital sample invoices, by combining PO number lookup with a supplier-name fallback.
-- Accomplished line-item price checking, as measured by all 15 line items read from the 4 digital sample invoices and the 10% overcharge on Invoice 4 being flagged, by parsing each item row and comparing it with the matched PO.
-- Accomplished an end-to-end reconciliation workflow, as measured by 5 single-purpose stages that record their reasoning, by building a LangGraph pipeline with shared state.
+## Features
 
-## Key Objectives
+- Reads digital PDFs with pdfplumber and scanned ones with Tesseract OCR
+- Extracts invoice number, supplier, PO reference, line items and total
+- Matches to a purchase order by PO number, or by supplier name and total
+- Flags price differences, quantity differences and missing or unknown PO numbers
+- Returns `AUTO_APPROVE`, `HUMAN_REVIEW` or `ESCALATE_TO_HUMAN`, with the reasoning of each step
 
-- Automate invoice vs purchase order reconciliation
-- Handle digital and scanned invoices
-- Avoid unsafe auto-approvals
-- Escalate uncertain cases to human review
-- Demonstrate agent orchestration and decision logic
+## Technology stack
 
-## Getting Started
-
-Requirements:
-
-- Python 3.10 or later
-- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), needed for scanned invoices. The code expects it at `C:\Program Files\Tesseract-OCR\tesseract.exe`; change the path in `utils/ocr_utils.py` if yours differs.
-
-Install and run from the project root (Windows PowerShell):
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirement.txt
-.\.venv\Scripts\python.exe main.py
-```
-
-`main.py` processes one invoice and writes the full result to `output.json`. To process a different invoice, change `invoice_path` in `main.py`.
+Python, LangGraph, pdfplumber, pytesseract, Pillow, OpenCV, rapidfuzz, python-dateutil and Pydantic.
 
 ## Architecture
 
-Each agent has a single responsibility and communicates through shared state.
-
-```
-Document Intelligence
-        ↓
-    Extraction
-        ↓
-     Matching
-        ↓
-   Discrepancy
-        ↓
-     Decision
+```mermaid
+flowchart LR
+    PDF[Invoice PDF] --> D[Document reading] --> E[Extraction] --> M[PO matching] --> C[Discrepancy check] --> A[Decision]
+    PO[(purchase_orders.json)] --> M
 ```
 
-## Project Structure
+The steps share one state object.
 
-```
-├── agents/
-│   ├── doc_intelligence.py
-│   ├── extraction_agent.py
-│   ├── matching_agent.py
-│   ├── discrepancy_agent.py
-│   └── decision_agent.py
-├── utils/
-│   ├── ocr_utils.py
-│   ├── extraction_utils.py
-│   ├── matching_utils.py
-│   ├── discrepancy_utils.py
-│   ├── confidence.py
-│   ├── logging_config.py
-│   └── text_normalizer.py
-├── data/
-│   ├── invoices/             # 5 sample invoices
-│   └── purchase_orders.json  # 20 sample purchase orders
-├── graph/
-│   └── workflow.py
-├── main.py
-├── output.json
-├── requirement.txt
-└── README.md
+| Step | Rules |
+|---|---|
+| Document reading | Text layer if present (confidence 0.95), otherwise OCR (0.75), 0.0 if unreadable |
+| Extraction | Line items are rows ending in quantity, unit (kg or L), unit price and line total |
+| Matching | Exact PO number (0.95); else fuzzy supplier name 60% and total 40% (0.78); else no match (0.30) |
+| Discrepancy | Unit price over 5% off: review. Over 15%: escalate. Quantity differs: review. PO number missing or unknown: review |
+| Decision | Auto-approve only with no discrepancies and average confidence of at least 0.85 |
+
+## Project structure
+
+```text
+agents/                    one file per pipeline step
+utils/                     OCR, parsing, matching, scoring, logging
+data/invoices/             5 sample invoices
+data/purchase_orders.json  20 sample purchase orders
+main.py                    builds and runs the graph
+output.json                result of the last run
+requirement.txt
 ```
 
-## Agent Responsibilities
+## Installation
 
-### 1. Document Intelligence
+Needs Python 3.10 or later. Scanned invoices also need [Tesseract OCR](https://github.com/tesseract-ocr/tesseract); it is found through the `TESSERACT_CMD` variable, your `PATH`, or the default Windows install folder.
 
-Detects whether the invoice is digital or scanned and extracts the raw text.
+```bash
+git clone https://github.com/Ru-04/Invoice-LangGraph-Agent.git
+cd Invoice-LangGraph-Agent
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirement.txt
+```
 
-- Uses pdfplumber for digital PDFs (confidence 0.95)
-- Uses pytesseract OCR for scanned invoices (confidence 0.75)
-- Sets confidence to 0.0 if the document cannot be processed
+Create your own environment as above and ignore the committed `venv/` folder.
 
-### 2. Extraction
+## Running
 
-Extracts invoice number, supplier, PO reference, line items and total amount. Missing fields do not stop the pipeline.
+```bash
+python main.py
+```
 
-Line items are read from rows ending in quantity, unit (kg or L), unit price and line total.
+It processes one invoice and writes the full result to `output.json`. Change `invoice_path` in `main.py` to try another.
 
-### 3. Matching
+## Results
 
-- Exact PO number match (confidence 0.95)
-- Otherwise, a fuzzy match on supplier name (60%) and total amount (40%) (confidence 0.78)
-- No match (confidence 0.30)
-
-Supplier names are normalized by removing legal suffixes, punctuation and case differences.
-
-### 4. Discrepancy
-
-- PO number missing, unknown or not found: human review, even if a likely PO is found by supplier and total
-- Unit price differs from the PO by more than 5%: human review
-- Unit price differs from the PO by more than 15%: escalate
-- Quantity differs from the PO: human review
-
-### 5. Decision
-
-Returns `AUTO_APPROVE`, `HUMAN_REVIEW` or `ESCALATE_TO_HUMAN`. An invoice is auto-approved only if there are no discrepancies and the overall confidence is at least 0.85.
-
-Overall confidence is the average of the document, extraction and matching scores.
-
-## Sample Invoice Results
-
-| Invoice | Result | Confidence | Why |
+| Invoice | Decision | Confidence | Why |
 |---|---|---|---|
 | 1. Baseline | `AUTO_APPROVE` | 0.90 | Exact PO match, no discrepancies |
-| 2. Scanned | `HUMAN_REVIEW` | 0.37 | Tested without Tesseract installed, so the text could not be read. OCR results are not verified. |
-| 3. Different format | `AUTO_APPROVE` | 0.90 | Exact PO match, no discrepancies |
+| 2. Scanned | `HUMAN_REVIEW` | 0.83 | No line items were read from the OCR text, so prices were not checked |
+| 3. Different format | `AUTO_APPROVE` | 0.90 | Exact PO match; the invoice number and supplier were not extracted correctly |
 | 4. Price trap | `HUMAN_REVIEW` | 0.90 | Ibuprofen billed at £88.00 against £80.00 on the PO (10% over) |
-| 5. Missing PO | `HUMAN_REVIEW` | 0.84 | No PO number on the invoice, which always blocks auto-approval. PO-2024-005 is suggested by supplier and total. |
+| 5. Missing PO | `HUMAN_REVIEW` | 0.84 | No PO number; PO-2024-005 suggested from supplier and total |
 
-## Known Limitations
+The correct PO was found for all 4 typed invoices and all 15 of their line items were read.
 
-- The invoice total is used only for fuzzy matching; it is not checked against the PO total.
-- Invoice number and supplier are not extracted correctly from every layout.
-- The extraction confidence is fixed at 0.8, whether or not fields are missing.
-- Line items with no matching description on the PO are skipped without a warning.
+## Testing
+
+There are no automated tests. The results above come from running the five sample invoices.
+
+## Limitations
+
+- Only tried on five sample invoices. Other layouts, especially other line-item formats and units, are likely to need new parsing rules.
+- Weak on scanned input: see invoice 2.
+- The invoice total is used for fuzzy matching but not checked against the PO total.
+- Extraction confidence is fixed at 0.8 even when fields are missing.
+- Lines with no matching description on the PO are skipped without a warning.
 - `graph/workflow.py` is unused and fails on import; `main.py` builds the graph that runs.
-- There are no automated tests.
+
+## Future improvements
+
+- Block auto-approval when a required field or all line items are missing.
+- Check totals and report unmatched lines.
+- Take the invoice path as a command-line argument.
+- Add tests around the sample invoices.
+
+## Author
+
+GitHub: https://github.com/Ru-04
