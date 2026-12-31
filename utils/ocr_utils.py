@@ -1,3 +1,6 @@
+import os
+import shutil
+
 import pdfplumber
 import pytesseract
 from PIL import Image
@@ -6,7 +9,12 @@ import numpy as np
 import pytesseract
 
 
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+# TESSERACT_CMD overrides; otherwise use tesseract from PATH, then the default Windows install path.
+pytesseract.pytesseract.tesseract_cmd = (
+    os.getenv("TESSERACT_CMD")
+    or shutil.which("tesseract")
+    or r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+)
 def is_scanned(pdf_path: str) -> bool:
     
     try:
